@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=MeetLevel
+Name[fa]=MeetLevel
+Comment=Level meeting voices between apps and your speakers
+Comment[fa]=یکنواخت‌سازی صدای میتینگ بین اپ و اسپیکر/هدفون
+Exec=@ROOT@/bin/meetlevel
+Icon=audio-equalizer
+Terminal=false
+Categories=AudioVideo;Audio;
+StartupNotify=true

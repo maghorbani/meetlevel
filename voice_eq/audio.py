@@ -1,0 +1,374 @@
+"""PipeWire filter-chain + Pulse (pipewire-pulse) routing for MeetLevel."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import signal
+import subprocess
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+import pulsectl
+
+from .presets import Preset, preset_or_default
+
+SINK_NAME = "meetlevel_sink"
+
+MEETING_PATTERNS = [
+    r"zoom",
+    r"teams",
+    r"discord",
+    r"skype",
+    r"webex",
+    r"slack",
+    r"telegram",
+    r"element",
+    r"signal",
+    r"whatsapp",
+    r"chrome",
+    r"chromium",
+    r"firefox",
+    r"brave",
+    r"msedge",
+    r"\bedge\b",
+    r"meet",
+    r"whereby",
+    r"jitsi",
+]
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+TEMPLATE_PATH = PROJECT_ROOT / "config" / "filter-chain.conf.template"
+RUNTIME_DIR = Path.home() / ".cache" / "meetlevel"
+CONFIG_PATH = RUNTIME_DIR / "filter-chain.conf"
+PID_PATH = RUNTIME_DIR / "filter-chain.pid"
+LOG_PATH = RUNTIME_DIR / "filter-chain.log"
+STATE_PATH = RUNTIME_DIR / "state.json"
+
+
+@dataclass
+class SinkInput:
+    index: int
+    name: str
+    application: str
+    sink: str
+
+    @property
+    def is_meeting(self) -> bool:
+        blob = f"{self.name} {self.application}".lower()
+        return any(re.search(p, blob) for p in MEETING_PATTERNS)
+
+    @property
+    def routed(self) -> bool:
+        return self.sink == SINK_NAME
+
+
+class AudioEngine:
+    def __init__(self) -> None:
+        RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
+        self._proc: subprocess.Popen | None = None
+        state = self._load_state()
+        self._preset_key = state.get("preset", "medium")
+        self._auto_route = bool(state.get("auto_route", True))
+        self._restore_map: dict[int, str] = {}
+
+    def _load_state(self) -> dict:
+        if STATE_PATH.exists():
+            try:
+                return json.loads(STATE_PATH.read_text(encoding="utf-8"))
+            except (json.JSONDecodeError, OSError):
+                return {}
+        return {}
+
+    def _save_state(self) -> None:
+        STATE_PATH.write_text(
+            json.dumps(
+                {"preset": self._preset_key, "auto_route": self._auto_route},
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+
+    @property
+    def preset_key(self) -> str:
+        return self._preset_key
+
+    @property
+    def auto_route(self) -> bool:
+        return self._auto_route
+
+    @auto_route.setter
+    def auto_route(self, value: bool) -> None:
+        self._auto_route = bool(value)
+        self._save_state()
+
+    @staticmethod
+    def missing_dependencies() -> list[str]:
+        missing: list[str] = []
+        if subprocess.call(["which", "pipewire"], stdout=subprocess.DEVNULL) != 0:
+            missing.append("pipewire")
+        if not Path("/usr/lib/ladspa/sc4_1882.so").exists():
+            missing.append("swh-plugins (sudo apt install swh-plugins)")
+        if not Path("/usr/lib/ladspa/amp_1181.so").exists():
+            missing.append("swh-plugins (amp)")
+        if not Path("/usr/lib/ladspa/fast_lookahead_limiter_1913.so").exists():
+            missing.append("swh-plugins limiter plugin")
+        try:
+            with pulsectl.Pulse("voice-eq-depcheck"):
+                pass
+        except Exception as exc:  # noqa: BLE001
+            missing.append(f"pipewire-pulse / libpulse ({exc})")
+        return missing
+
+    def is_running(self) -> bool:
+        if self._proc is not None and self._proc.poll() is None:
+            return True
+        if PID_PATH.exists():
+            try:
+                pid = int(PID_PATH.read_text().strip())
+                os.kill(pid, 0)
+                if self._sink_exists():
+                    return True
+            except (OSError, ValueError):
+                PID_PATH.unlink(missing_ok=True)
+        return self._sink_exists()
+
+    def _sink_exists(self) -> bool:
+        try:
+            with pulsectl.Pulse("voice-eq-sinkcheck") as pulse:
+                return any(s.name == SINK_NAME for s in pulse.sink_list())
+        except Exception:  # noqa: BLE001
+            return False
+
+    def _write_config(self, preset: Preset) -> None:
+        template = TEMPLATE_PATH.read_text(encoding="utf-8")
+        filled = (
+            template.replace("{{PREAMP_DB}}", f"{preset.preamp_db}")
+            .replace("{{RMS_PEAK}}", f"{preset.rms_peak}")
+            .replace("{{ATTACK_MS}}", f"{preset.attack_ms}")
+            .replace("{{RELEASE_MS}}", f"{preset.release_ms}")
+            .replace("{{THRESHOLD_DB}}", f"{preset.threshold_db}")
+            .replace("{{RATIO}}", f"{preset.ratio}")
+            .replace("{{KNEE_DB}}", f"{preset.knee_db}")
+            .replace("{{MAKEUP_DB}}", f"{preset.makeup_db}")
+            .replace("{{LIMIT_DB}}", f"{preset.limit_db}")
+        )
+        CONFIG_PATH.write_text(filled, encoding="utf-8")
+
+    def _adopt_existing_pid(self) -> None:
+        if self._proc is not None:
+            return
+        if not PID_PATH.exists():
+            return
+        try:
+            pid = int(PID_PATH.read_text().strip())
+            os.kill(pid, 0)
+        except (OSError, ValueError):
+            PID_PATH.unlink(missing_ok=True)
+
+    def start(self, preset_key: str | None = None) -> None:
+        missing = self.missing_dependencies()
+        if missing:
+            raise RuntimeError(
+                "وابستگی‌های زیر نصب نیست:\n- " + "\n- ".join(missing)
+            )
+
+        if preset_key:
+            self._preset_key = preset_key
+            self._save_state()
+
+        if self.is_running():
+            self.stop(restore_streams=False)
+
+        preset = preset_or_default(self._preset_key)
+        self._write_config(preset)
+
+        log_f = open(LOG_PATH, "w", encoding="utf-8")
+        self._proc = subprocess.Popen(
+            ["pipewire", "-c", str(CONFIG_PATH)],
+            stdout=log_f,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        PID_PATH.write_text(str(self._proc.pid), encoding="utf-8")
+
+        for _ in range(50):
+            if self._sink_exists():
+                return
+            if self._proc.poll() is not None:
+                raise RuntimeError(
+                    "فیلتر صدا بالا نیامد.\n"
+                    + LOG_PATH.read_text(encoding="utf-8")[-2000:]
+                )
+            time.sleep(0.1)
+
+        raise RuntimeError(
+            "MeetLevel sink was not created.\n"
+            + LOG_PATH.read_text(encoding="utf-8")[-2000:]
+        )
+
+    def stop(self, restore_streams: bool = True) -> None:
+        if restore_streams:
+            try:
+                self.restore_all()
+            except Exception:  # noqa: BLE001
+                pass
+
+        pids: set[int] = set()
+        if self._proc is not None and self._proc.poll() is None:
+            pids.add(self._proc.pid)
+        if PID_PATH.exists():
+            try:
+                pids.add(int(PID_PATH.read_text().strip()))
+            except ValueError:
+                pass
+
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except OSError:
+                pass
+
+        deadline = time.time() + 2.0
+        while time.time() < deadline and pids:
+            alive = set()
+            for pid in pids:
+                try:
+                    os.kill(pid, 0)
+                    alive.add(pid)
+                except OSError:
+                    pass
+            pids = alive
+            if pids:
+                time.sleep(0.05)
+
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except OSError:
+                pass
+
+        self._proc = None
+        PID_PATH.unlink(missing_ok=True)
+
+    def apply_preset(self, preset_key: str) -> None:
+        was = self.is_running()
+        routed_apps: list[int] = []
+        if was:
+            routed_apps = [s.index for s in self.list_sink_inputs() if s.routed]
+        self._preset_key = preset_key
+        self._save_state()
+        if was:
+            self.start(preset_key)
+            for idx in routed_apps:
+                try:
+                    self.route_to_equalizer(idx)
+                except Exception:  # noqa: BLE001
+                    pass
+
+    @staticmethod
+    def _is_own_stream(proplist: dict) -> bool:
+        """Skip the filter-chain's own playback into the hardware sink."""
+        node = (proplist.get("node.name") or "").lower()
+        media = (proplist.get("media.name") or "").lower()
+        app = (proplist.get("application.name") or "").lower()
+        desc = (proplist.get("node.description") or "").lower()
+        blob = f"{node} {media} {app} {desc}"
+        return (
+            "meetlevel" in blob
+            or media == "meetlevel"
+            or app == "meetlevel"
+        )
+
+    def list_sink_inputs(self) -> list[SinkInput]:
+        results: list[SinkInput] = []
+        with pulsectl.Pulse("voice-eq-list") as pulse:
+            sinks = {s.index: s.name for s in pulse.sink_list()}
+            for item in pulse.sink_input_list():
+                if self._is_own_stream(item.proplist):
+                    continue
+                app = (
+                    item.proplist.get("application.name")
+                    or item.proplist.get("application.process.binary")
+                    or f"Stream {item.index}"
+                )
+                media = item.proplist.get("media.name") or ""
+                display = app if not media or media == app else f"{app} — {media}"
+                results.append(
+                    SinkInput(
+                        index=item.index,
+                        name=display,
+                        application=app,
+                        sink=sinks.get(item.sink, str(item.sink)),
+                    )
+                )
+        return results
+
+    def default_sink_name(self) -> str:
+        with pulsectl.Pulse("voice-eq-default") as pulse:
+            return pulse.server_info().default_sink_name or ""
+
+    def _resolve_sink_index(self, pulse: pulsectl.Pulse, name: str) -> int | None:
+        for sink in pulse.sink_list():
+            if sink.name == name:
+                return sink.index
+        return None
+
+    def route_to_equalizer(self, sink_input_index: int) -> None:
+        if not self.is_running():
+            raise RuntimeError("اول اکولایزر را روشن کنید")
+        with pulsectl.Pulse("voice-eq-route") as pulse:
+            eq_idx = self._resolve_sink_index(pulse, SINK_NAME)
+            if eq_idx is None:
+                raise RuntimeError("MeetLevel sink not found")
+            for item in pulse.sink_input_list():
+                if item.index == sink_input_index:
+                    sinks = {s.index: s.name for s in pulse.sink_list()}
+                    current = sinks.get(item.sink, "")
+                    if current != SINK_NAME:
+                        self._restore_map[sink_input_index] = current
+                    break
+            pulse.sink_input_move(sink_input_index, eq_idx)
+
+    def route_to_default(self, sink_input_index: int) -> None:
+        with pulsectl.Pulse("voice-eq-unroute") as pulse:
+            target_name = self._restore_map.pop(sink_input_index, None)
+            if not target_name or target_name == SINK_NAME:
+                target_name = pulse.server_info().default_sink_name
+            if not target_name or target_name == SINK_NAME:
+                for sink in pulse.sink_list():
+                    if sink.name != SINK_NAME:
+                        target_name = sink.name
+                        break
+            if not target_name:
+                return
+            target_idx = self._resolve_sink_index(pulse, target_name)
+            if target_idx is None:
+                return
+            try:
+                pulse.sink_input_move(sink_input_index, target_idx)
+            except pulsectl.PulseOperationFailed:
+                pass
+
+    def restore_all(self) -> None:
+        for item in self.list_sink_inputs():
+            if item.routed:
+                self.route_to_default(item.index)
+
+    def auto_route_meetings(self) -> int:
+        if not self.is_running() or not self._auto_route:
+            return 0
+        moved = 0
+        for item in self.list_sink_inputs():
+            if item.is_meeting and not item.routed:
+                try:
+                    self.route_to_equalizer(item.index)
+                    moved += 1
+                except Exception:  # noqa: BLE001
+                    pass
+        return moved
+
+    def equalizer_sink_name(self) -> str:
+        return SINK_NAME

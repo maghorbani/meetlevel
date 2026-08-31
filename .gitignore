@@ -1,0 +1,44 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+htmlcov/
+.coverage
+
+# Runtime / logs
+.cache/
+*.log
+
+# Local audio analysis and test recordings (never commit voice samples)
+analysis/*
+!analysis/.gitignore
+!analysis/README.md
+
+# Common personal media formats anywhere in the repo
+*.wav
+*.mkv
+*.mp4
+*.mp3
+*.flac
+*.ogg
+*.aac
+*.m4a
+*.webm
+
+# Editor / OS
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+
+# Generated PipeWire config at runtime
+# (written to ~/.cache/meetlevel/ by the app, not in-repo)

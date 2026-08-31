@@ -1,0 +1,4 @@
+# Ignore all local analysis artifacts (including extracted audio from test videos).
+*
+!.gitignore
+!README.md

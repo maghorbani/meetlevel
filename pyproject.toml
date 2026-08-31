@@ -1,0 +1,36 @@
+[project]
+name = "meetlevel"
+version = "1.0.0"
+description = "Level meeting playback loudness on Linux between apps and your speakers"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "MeetLevel contributors" }]
+keywords = ["pipewire", "audio", "compressor", "meetings", "linux", "gtk", "meetlevel"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: X11 Applications :: GTK",
+  "Intended Audience :: End Users/Desktop",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Topic :: Multimedia :: Sound/Audio",
+]
+dependencies = [
+  "pulsectl>=24.12.0",
+]
+
+[project.scripts]
+meetlevel = "voice_eq.__main__:main"
+
+[project.urls]
+Homepage = "https://github.com/your-org/meetlevel"
+Repository = "https://github.com/your-org/meetlevel"
+Issues = "https://github.com/your-org/meetlevel/issues"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["voice_eq*"]
