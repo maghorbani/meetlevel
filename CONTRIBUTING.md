@@ -8,7 +8,7 @@ Be respectful and constructive. We follow the [Contributor Covenant](CODE_OF_CON
 
 ## Before you start
 
-1. Check existing [issues](https://github.com/your-org/meetlevel/issues) to avoid duplicate work.
+1. Check existing [issues](https://github.com/maghorbani/meetlevel/issues) to avoid duplicate work.
 2. For large changes (new audio pipeline, major UI rewrite), open an issue first to discuss the approach.
 
 ## Development setup
@@ -24,7 +24,7 @@ sudo apt-get install -y \
 ### Python environment
 
 ```bash
-git clone https://github.com/your-org/meetlevel.git
+git clone https://github.com/maghorbani/meetlevel.git
 cd meetlevel
 python3 -m venv --system-site-packages .venv
 .venv/bin/pip install -r requirements.txt

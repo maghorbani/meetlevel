@@ -1,0 +1,65 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version from tag
+        id: version
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Release version: ${TAG}"
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dpkg-dev
+
+      - name: Build .deb package
+        run: |
+          chmod +x packaging/build-deb.sh packaging/debian/postinst packaging/usr/bin/meetlevel
+          VERSION="${{ steps.version.outputs.tag }}" ./packaging/build-deb.sh
+
+      - name: Build source tarball
+        run: |
+          VERSION="${{ steps.version.outputs.tag }}"
+          git archive --format=tar.gz \
+            --prefix="meetlevel-${VERSION}/" \
+            -o "dist/meetlevel-${VERSION}.tar.gz" \
+            HEAD
+          ls -la dist/
+
+      - name: Extract release notes
+        id: notes
+        run: |
+          VERSION="${{ steps.version.outputs.tag }}"
+          if grep -q "## \[${VERSION}\]" CHANGELOG.md; then
+            awk "/## \\[${VERSION}\\]/,/^## \\[/{if(/^## \\[/ && !/## \\[${VERSION}\\]/) exit; print}" CHANGELOG.md > release-notes.md
+          else
+            echo "MeetLevel ${VERSION}" > release-notes.md
+          fi
+          cat release-notes.md
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: MeetLevel v${{ steps.version.outputs.tag }}
+          body_path: release-notes.md
+          draft: false
+          prerelease: false
+          files: |
+            dist/meetlevel_${{ steps.version.outputs.tag }}_amd64.deb
+            dist/meetlevel-${{ steps.version.outputs.tag }}.tar.gz
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

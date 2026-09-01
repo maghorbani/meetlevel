@@ -1,0 +1,17 @@
+#!/bin/sh
+set -e
+
+ROOT="/usr/lib/meetlevel"
+VENV="${ROOT}/.venv"
+
+if [ "$1" = "configure" ]; then
+  if [ ! -x "${VENV}/bin/python" ]; then
+    python3 -m venv --system-site-packages "${VENV}"
+    "${VENV}/bin/pip" install --disable-pip-version-check -q -r "${ROOT}/requirements.txt"
+  fi
+  if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database /usr/share/applications 2>/dev/null || true
+  fi
+fi
+
+exit 0

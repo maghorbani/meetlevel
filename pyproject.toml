@@ -24,9 +24,9 @@ dependencies = [
 meetlevel = "voice_eq.__main__:main"
 
 [project.urls]
-Homepage = "https://github.com/your-org/meetlevel"
-Repository = "https://github.com/your-org/meetlevel"
-Issues = "https://github.com/your-org/meetlevel/issues"
+Homepage = "https://github.com/maghorbani/meetlevel"
+Repository = "https://github.com/maghorbani/meetlevel"
+Issues = "https://github.com/maghorbani/meetlevel/issues"
 
 [build-system]
 requires = ["setuptools>=68"]

@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pulsectl
 
+from . import i18n
 from .presets import Preset, preset_or_default
 
 SINK_NAME = "meetlevel_sink"
@@ -72,6 +73,7 @@ class AudioEngine:
         state = self._load_state()
         self._preset_key = state.get("preset", "medium")
         self._auto_route = bool(state.get("auto_route", True))
+        self._locale = i18n.init_locale(state.get("locale"))
         self._restore_map: dict[int, str] = {}
 
     def _load_state(self) -> dict:
@@ -85,11 +87,26 @@ class AudioEngine:
     def _save_state(self) -> None:
         STATE_PATH.write_text(
             json.dumps(
-                {"preset": self._preset_key, "auto_route": self._auto_route},
+                {
+                    "preset": self._preset_key,
+                    "auto_route": self._auto_route,
+                    "locale": self._locale,
+                },
                 indent=2,
             ),
             encoding="utf-8",
         )
+
+    @property
+    def locale(self) -> str:
+        return self._locale
+
+    def set_locale(self, locale: str) -> None:
+        if locale not in i18n.SUPPORTED_LOCALES:
+            locale = i18n.DEFAULT_LOCALE
+        self._locale = locale
+        i18n.set_locale(locale)
+        self._save_state()
 
     @property
     def preset_key(self) -> str:
@@ -172,7 +189,7 @@ class AudioEngine:
         missing = self.missing_dependencies()
         if missing:
             raise RuntimeError(
-                "وابستگی‌های زیر نصب نیست:\n- " + "\n- ".join(missing)
+                i18n.t("error_missing_deps", items="\n- ".join(missing))
             )
 
         if preset_key:
@@ -199,14 +216,18 @@ class AudioEngine:
                 return
             if self._proc.poll() is not None:
                 raise RuntimeError(
-                    "فیلتر صدا بالا نیامد.\n"
-                    + LOG_PATH.read_text(encoding="utf-8")[-2000:]
+                    i18n.t(
+                        "error_filter_start",
+                        log=LOG_PATH.read_text(encoding="utf-8")[-2000:],
+                    )
                 )
             time.sleep(0.1)
 
         raise RuntimeError(
-            "MeetLevel sink was not created.\n"
-            + LOG_PATH.read_text(encoding="utf-8")[-2000:]
+            i18n.t(
+                "error_sink_create",
+                log=LOG_PATH.read_text(encoding="utf-8")[-2000:],
+            )
         )
 
     def stop(self, restore_streams: bool = True) -> None:
@@ -318,11 +339,11 @@ class AudioEngine:
 
     def route_to_equalizer(self, sink_input_index: int) -> None:
         if not self.is_running():
-            raise RuntimeError("اول اکولایزر را روشن کنید")
+            raise RuntimeError(i18n.t("error_turn_on_first"))
         with pulsectl.Pulse("voice-eq-route") as pulse:
             eq_idx = self._resolve_sink_index(pulse, SINK_NAME)
             if eq_idx is None:
-                raise RuntimeError("MeetLevel sink not found")
+                raise RuntimeError(i18n.t("error_sink_not_found"))
             for item in pulse.sink_input_list():
                 if item.index == sink_input_index:
                     sinks = {s.index: s.name for s in pulse.sink_list()}

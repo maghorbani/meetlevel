@@ -1,0 +1,11 @@
+Package: meetlevel
+Version: @VERSION@
+Section: sound
+Priority: optional
+Architecture: amd64
+Depends: pipewire, pipewire-pulse, wireplumber, swh-plugins, python3 (>= 3.10), python3-venv, python3-gi, python3-pip, gir1.2-gtk-4.0, gir1.2-adw-1
+Maintainer: Mohammad Ali <maghorbani759@gmail.com>
+Homepage: https://github.com/maghorbani/meetlevel
+Description: Level meeting voice loudness on Linux (PipeWire)
+ MeetLevel creates a virtual PipeWire sink with compression and leveling
+ so quiet and loud meeting participants sound more consistent.

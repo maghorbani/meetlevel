@@ -14,7 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Four leveling presets (Soft, Medium, Strong, Max)
 - Auto-routing for common meeting and browser apps
 - Manual per-stream routing UI
+- English / Persian UI with system-locale detection on first launch
 - `install.sh` launcher and desktop entry
+- GitHub Actions CI and automated `.deb` releases on tags
 
 ### Fixed
 

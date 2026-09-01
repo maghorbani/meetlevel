@@ -13,6 +13,7 @@ class Preset:
     label_fa: str
     label_en: str
     description_fa: str
+    description_en: str
     preamp_db: float = 12.0
     rms_peak: float = 1.0  # 1 = RMS (better for voice)
     attack_ms: float = 10.0
@@ -32,6 +33,7 @@ PRESETS: list[Preset] = [
         label_fa="ملایم",
         label_en="Soft",
         description_fa="کمپرس ملایم؛ تفاوت‌ها هنوز شنیده می‌شود",
+        description_en="Gentle compression; natural dynamics remain audible",
         preamp_db=10.0,
         threshold_db=-28.0,
         ratio=6.0,
@@ -45,6 +47,7 @@ PRESETS: list[Preset] = [
         label_fa="متوسط",
         label_en="Medium",
         description_fa="یکنواخت‌سازی قوی برای بیشتر میتینگ‌ها (پیشنهادی)",
+        description_en="Strong leveling for most meetings (recommended)",
         preamp_db=16.0,
         threshold_db=-30.0,
         ratio=15.0,
@@ -58,6 +61,7 @@ PRESETS: list[Preset] = [
         label_fa="قوی",
         label_en="Strong",
         description_fa="تقریباً همه صداها در یک رنج؛ مناسب اختلاف زیاد میکروفون‌ها",
+        description_en="Nearly uniform loudness; best when mics vary a lot",
         preamp_db=20.0,
         threshold_db=-30.0,
         ratio=20.0,
@@ -72,6 +76,7 @@ PRESETS: list[Preset] = [
         label_fa="حداکثر",
         label_en="Max",
         description_fa="حداکثر یکسان‌سازی (نویز اتاق هم ممکن است بلند شود)",
+        description_en="Maximum leveling; room noise may become louder",
         preamp_db=24.0,
         threshold_db=-30.0,
         ratio=20.0,
@@ -90,3 +95,11 @@ PRESET_BY_KEY = {p.key: p for p in PRESETS}
 
 def preset_or_default(key: str) -> Preset:
     return PRESET_BY_KEY.get(key, PRESET_BY_KEY[DEFAULT_PRESET_KEY])
+
+
+def preset_label(preset: Preset, locale: str) -> str:
+    return preset.label_fa if locale == "fa" else preset.label_en
+
+
+def preset_description(preset: Preset, locale: str) -> str:
+    return preset.description_fa if locale == "fa" else preset.description_en

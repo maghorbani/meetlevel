@@ -40,5 +40,4 @@ analysis/*
 .DS_Store
 Thumbs.db
 
-# Generated PipeWire config at runtime
-# (written to ~/.cache/meetlevel/ by the app, not in-repo)
+dist/

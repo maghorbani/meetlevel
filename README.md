@@ -1,5 +1,7 @@
 # MeetLevel
 
+[![CI](https://github.com/maghorbani/meetlevel/actions/workflows/ci.yml/badge.svg)](https://github.com/maghorbani/meetlevel/actions/workflows/ci.yml)
+
 Level meeting playback loudness on Linux. **MeetLevel** sits between an app's audio output and your speakers or headphones, boosting quiet voices and taming loud ones so participants sound more consistent.
 
 Built for **Ubuntu 24.04+** with **PipeWire**.
@@ -14,12 +16,23 @@ Meeting app  →  MeetLevel (preamp + compressor + limiter)  →  Speakers / hea
 - Four presets: Soft, Medium, Strong, Max
 - Auto-route common meeting apps and browsers (Zoom, Teams, Discord, Chrome, Firefox, Brave, …)
 - Manual connect/disconnect per audio stream
-- GTK4 desktop UI
+- GTK4 desktop UI (English / Persian)
 
 ## Quick start
 
+### From GitHub Releases (recommended)
+
+Download the latest `meetlevel_*_amd64.deb` from [Releases](https://github.com/maghorbani/meetlevel/releases), then:
+
 ```bash
-git clone https://github.com/your-org/meetlevel.git
+sudo apt install ./meetlevel_1.0.0_amd64.deb
+meetlevel
+```
+
+### From source
+
+```bash
+git clone https://github.com/maghorbani/meetlevel.git
 cd meetlevel
 ./install.sh
 ./bin/meetlevel
@@ -87,6 +100,10 @@ Runtime files are written to `~/.cache/meetlevel/`.
 3. Processed audio is forwarded to your default hardware sink.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for more detail.
+
+## Releases
+
+Tagged releases (`v*`) automatically build a `.deb` package and source tarball via GitHub Actions. See [docs/RELEASE.md](docs/RELEASE.md).
 
 ## Contributing
 

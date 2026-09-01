@@ -5,7 +5,7 @@ MeetLevel targets **Ubuntu 24.04 LTS** (or newer) with **PipeWire** as the defau
 ## Automated install (recommended)
 
 ```bash
-git clone https://github.com/your-org/meetlevel.git
+git clone https://github.com/maghorbani/meetlevel.git
 cd meetlevel
 chmod +x install.sh bin/meetlevel
 ./install.sh
