@@ -32,16 +32,17 @@ Enable **Auto-connect meeting/browser apps**. The app periodically moves matchin
 
 In **Active audio outputs**, find your app's stream and click **Connect**.
 
-### 4. Choose a preset
+### 4. Set the output loudness window
 
-| Preset | When to use |
-|--------|-------------|
-| **Soft** | Light compression; natural dynamics remain |
-| **Medium** | Default for most meetings |
-| **Strong** | Large differences between quiet and loud speakers |
-| **Max** | Maximum leveling; may raise background noise |
+Use the horizontal **output loudness window** below the live spectra:
 
-Change the preset anytime. The filter restarts with new parameters and re-connects previously routed streams.
+- Drag the **left / right handles** to set quiet and loud limits
+- Drag the **middle grip** to shift the whole window
+- Input loudness is compressed/limited into that window
+
+Named presets (Soft → Max) snap the window to useful defaults.
+
+Live **Input** and **Output** spectra appear when MeetLevel is on.
 
 ### 5. Turn off when done
 

@@ -17,6 +17,8 @@ Meeting app  →  MeetLevel (preamp + compressor + limiter)  →  Speakers / hea
 - Auto-route common meeting apps and browsers (Zoom, Teams, Discord, Chrome, Firefox, Brave, …)
 - Manual connect/disconnect per audio stream
 - GTK4 desktop UI (English / Persian)
+- Live input/output spectrum meters
+- Interactive output loudness window (drag edges / shift with ↔)
 
 ## Quick start
 

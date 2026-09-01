@@ -46,6 +46,30 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "Leveling strength",
         "fa": "شدت یکنواخت‌سازی",
     },
+    "spectrum_title": {
+        "en": "Live spectrum",
+        "fa": "طیف زنده",
+    },
+    "spectrum_in": {
+        "en": "Input",
+        "fa": "ورودی",
+    },
+    "spectrum_out": {
+        "en": "Output",
+        "fa": "خروجی",
+    },
+    "range_title": {
+        "en": "Output loudness window",
+        "fa": "بازه بلندی خروجی",
+    },
+    "range_hint": {
+        "en": "Drag the left and right handles to set quiet and loud limits. Drag the middle grip to shift the window.",
+        "fa": "دستگیره چپ و راست را برای حد quiet و loud بکشید. نوار وسط را برای جابه‌جایی بازه بکشید.",
+    },
+    "range_value": {
+        "en": "{floor} dB  →  {ceil} dB",
+        "fa": "{floor} دسی‌بل  ←  {ceil} دسی‌بل",
+    },
     "auto_route": {
         "en": "Auto-connect meeting/browser apps",
         "fa": "اتصال خودکار اپ‌های میتینگ/مرورگر",

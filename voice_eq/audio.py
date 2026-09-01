@@ -14,7 +14,14 @@ from pathlib import Path
 import pulsectl
 
 from . import i18n
-from .presets import Preset, preset_or_default
+from .presets import Preset
+from .range_map import (
+    DEFAULT_CEIL_DB,
+    DEFAULT_FLOOR_DB,
+    PRESET_RANGES,
+    clamp_range,
+    preset_from_output_range,
+)
 
 SINK_NAME = "meetlevel_sink"
 
@@ -74,7 +81,37 @@ class AudioEngine:
         self._preset_key = state.get("preset", "medium")
         self._auto_route = bool(state.get("auto_route", True))
         self._locale = i18n.init_locale(state.get("locale"))
+        floor = float(state.get("range_floor", DEFAULT_FLOOR_DB))
+        ceil = float(state.get("range_ceil", DEFAULT_CEIL_DB))
+        if self._preset_key in PRESET_RANGES and "range_floor" not in state:
+            floor, ceil = PRESET_RANGES[self._preset_key]
+        self._range_floor, self._range_ceil = clamp_range(floor, ceil)
         self._restore_map: dict[int, str] = {}
+        self._adopt_existing_pid()
+
+    def _filter_pids(self) -> set[int]:
+        pids: set[int] = set()
+        if self._proc is not None and self._proc.poll() is None:
+            pids.add(self._proc.pid)
+        if PID_PATH.exists():
+            try:
+                pids.add(int(PID_PATH.read_text().strip()))
+            except ValueError:
+                PID_PATH.unlink(missing_ok=True)
+        cfg = str(CONFIG_PATH)
+        try:
+            out = subprocess.check_output(
+                ["pgrep", "-f", f"pipewire -c {cfg}"],
+                text=True,
+                stderr=subprocess.DEVNULL,
+            )
+            for line in out.splitlines():
+                line = line.strip()
+                if line.isdigit():
+                    pids.add(int(line))
+        except (subprocess.CalledProcessError, OSError):
+            pass
+        return pids
 
     def _load_state(self) -> dict:
         if STATE_PATH.exists():
@@ -91,6 +128,8 @@ class AudioEngine:
                     "preset": self._preset_key,
                     "auto_route": self._auto_route,
                     "locale": self._locale,
+                    "range_floor": self._range_floor,
+                    "range_ceil": self._range_ceil,
                 },
                 indent=2,
             ),
@@ -111,6 +150,17 @@ class AudioEngine:
     @property
     def preset_key(self) -> str:
         return self._preset_key
+
+    @property
+    def range_floor(self) -> float:
+        return self._range_floor
+
+    @property
+    def range_ceil(self) -> float:
+        return self._range_ceil
+
+    def output_preset(self):
+        return preset_from_output_range(self._range_floor, self._range_ceil)
 
     @property
     def auto_route(self) -> bool:
@@ -142,14 +192,13 @@ class AudioEngine:
     def is_running(self) -> bool:
         if self._proc is not None and self._proc.poll() is None:
             return True
-        if PID_PATH.exists():
+        for pid in self._filter_pids():
             try:
-                pid = int(PID_PATH.read_text().strip())
                 os.kill(pid, 0)
-                if self._sink_exists():
-                    return True
-            except (OSError, ValueError):
-                PID_PATH.unlink(missing_ok=True)
+                return self._sink_exists()
+            except OSError:
+                continue
+        PID_PATH.unlink(missing_ok=True)
         return self._sink_exists()
 
     def _sink_exists(self) -> bool:
@@ -194,12 +243,14 @@ class AudioEngine:
 
         if preset_key:
             self._preset_key = preset_key
+            if preset_key in PRESET_RANGES:
+                self._range_floor, self._range_ceil = PRESET_RANGES[preset_key]
             self._save_state()
 
         if self.is_running():
             self.stop(restore_streams=False)
 
-        preset = preset_or_default(self._preset_key)
+        preset = self.output_preset()
         self._write_config(preset)
 
         log_f = open(LOG_PATH, "w", encoding="utf-8")
@@ -230,29 +281,22 @@ class AudioEngine:
             )
         )
 
-    def stop(self, restore_streams: bool = True) -> None:
+    def stop(self, restore_streams: bool = True) -> bool:
+        """Stop the filter chain. Returns True when the virtual sink is gone."""
         if restore_streams:
             try:
                 self.restore_all()
             except Exception:  # noqa: BLE001
                 pass
 
-        pids: set[int] = set()
-        if self._proc is not None and self._proc.poll() is None:
-            pids.add(self._proc.pid)
-        if PID_PATH.exists():
-            try:
-                pids.add(int(PID_PATH.read_text().strip()))
-            except ValueError:
-                pass
-
+        pids = self._filter_pids()
         for pid in pids:
             try:
                 os.kill(pid, signal.SIGTERM)
             except OSError:
                 pass
 
-        deadline = time.time() + 2.0
+        deadline = time.time() + 2.5
         while time.time() < deadline and pids:
             alive = set()
             for pid in pids:
@@ -274,20 +318,42 @@ class AudioEngine:
         self._proc = None
         PID_PATH.unlink(missing_ok=True)
 
+        deadline = time.time() + 2.5
+        while time.time() < deadline and self._sink_exists():
+            time.sleep(0.1)
+
+        return not self._sink_exists()
+
     def apply_preset(self, preset_key: str) -> None:
         was = self.is_running()
         routed_apps: list[int] = []
         if was:
             routed_apps = [s.index for s in self.list_sink_inputs() if s.routed]
         self._preset_key = preset_key
+        if preset_key in PRESET_RANGES:
+            self._range_floor, self._range_ceil = PRESET_RANGES[preset_key]
         self._save_state()
         if was:
-            self.start(preset_key)
+            self.start()
             for idx in routed_apps:
                 try:
                     self.route_to_equalizer(idx)
                 except Exception:  # noqa: BLE001
                     pass
+
+    def apply_output_range(self, floor_db: float, ceil_db: float) -> None:
+        self._range_floor, self._range_ceil = clamp_range(floor_db, ceil_db)
+        self._preset_key = "custom"
+        self._save_state()
+        if not self.is_running():
+            return
+        routed_apps = [s.index for s in self.list_sink_inputs() if s.routed]
+        self.start()
+        for idx in routed_apps:
+            try:
+                self.route_to_equalizer(idx)
+            except Exception:  # noqa: BLE001
+                pass
 
     @staticmethod
     def _is_own_stream(proplist: dict) -> bool:

@@ -3,7 +3,7 @@ Version: @VERSION@
 Section: sound
 Priority: optional
 Architecture: amd64
-Depends: pipewire, pipewire-pulse, wireplumber, swh-plugins, python3 (>= 3.10), python3-venv, python3-gi, python3-pip, gir1.2-gtk-4.0, gir1.2-adw-1
+Depends: pipewire, pipewire-pulse, wireplumber, swh-plugins, python3 (>= 3.10), python3-venv, python3-gi, python3-pip, gir1.2-gtk-4.0, gir1.2-adw-1, gir1.2-gstreamer-1.0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-pipewire
 Maintainer: Mohammad Ali <maghorbani759@gmail.com>
 Homepage: https://github.com/maghorbani/meetlevel
 Description: Level meeting voice loudness on Linux (PipeWire)

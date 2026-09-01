@@ -12,7 +12,11 @@ sudo apt-get install -y \
   python3-venv \
   python3-gi \
   gir1.2-gtk-4.0 \
-  gir1.2-adw-1
+  gir1.2-adw-1 \
+  gstreamer1.0-plugins-good \
+  gstreamer1.0-plugins-base \
+  gstreamer1.0-pipewire \
+  gir1.2-gstreamer-1.0
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 python3 -m venv --system-site-packages "$ROOT/.venv"
