@@ -6,6 +6,9 @@ __pycache__/
 *.egg-info/
 dist/
 build/
+
+# Downloaded RNNoise LADSPA (fetched by install.sh / packaging)
+vendor/ladspa/*.so
 .mypy_cache/
 .ruff_cache/
 .pytest_cache/
@@ -41,3 +44,4 @@ analysis/*
 Thumbs.db
 
 dist/
+vendor/ladspa/*.so

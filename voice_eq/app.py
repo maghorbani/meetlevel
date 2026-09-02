@@ -203,6 +203,22 @@ class MeetLevelWindow(Gtk.ApplicationWindow):
         auto_card.append(self.auto_switch)
         root.append(auto_card)
 
+        denoise_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        denoise_card.add_css_class("card")
+        denoise_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        self.denoise_label = Gtk.Label(xalign=0, hexpand=True)
+        self.denoise_switch = Gtk.Switch(valign=Gtk.Align.CENTER)
+        self.denoise_switch.set_active(engine.denoise and engine.denoise_available)
+        self.denoise_switch.set_sensitive(engine.denoise_available)
+        self.denoise_switch.connect("state-set", self.on_denoise_toggled)
+        denoise_row.append(self.denoise_label)
+        denoise_row.append(self.denoise_switch)
+        denoise_card.append(denoise_row)
+        self.denoise_hint = Gtk.Label(xalign=0, wrap=True)
+        self.denoise_hint.add_css_class("muted")
+        denoise_card.append(self.denoise_hint)
+        root.append(denoise_card)
+
         streams_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         streams_card.add_css_class("card")
         streams_header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
@@ -236,6 +252,9 @@ class MeetLevelWindow(Gtk.ApplicationWindow):
     def _on_busy_changed(self, busy: bool) -> None:
         self._ui_blocked = busy
         self.power_btn.set_sensitive(not busy and not self._closing)
+        self.denoise_switch.set_sensitive(
+            not busy and not self._closing and self.engine.denoise_available
+        )
         self._update_stream_buttons()
 
     def _update_stream_buttons(self) -> None:
@@ -306,6 +325,17 @@ class MeetLevelWindow(Gtk.ApplicationWindow):
         self.preset_title.set_xalign(0 if loc == "en" else 1)
         self.auto_label.set_label(i18n.t("auto_route"))
         self.auto_label.set_xalign(0 if loc == "en" else 1)
+        self.denoise_label.set_label(i18n.t("denoise"))
+        self.denoise_label.set_xalign(0 if loc == "en" else 1)
+        if self.engine.denoise_available:
+            self.denoise_hint.set_label("")
+            self.denoise_hint.set_visible(False)
+            self.denoise_switch.set_sensitive(True)
+        else:
+            self.denoise_hint.set_label(i18n.t("denoise_missing"))
+            self.denoise_hint.set_visible(True)
+            self.denoise_hint.set_xalign(0 if loc == "en" else 1)
+            self.denoise_switch.set_sensitive(False)
         self.streams_title.set_label(i18n.t("active_streams"))
         self.streams_title.set_xalign(0 if loc == "en" else 1)
         self.refresh_btn.set_label(i18n.t("refresh"))
@@ -618,6 +648,31 @@ class MeetLevelWindow(Gtk.ApplicationWindow):
                 block_ui=False,
             )
         return False
+
+    def on_denoise_toggled(self, _switch, state: bool) -> bool:
+        if self._ui_blocked or self._closing:
+            return True
+        if not self.engine.denoise_available:
+            return True
+        if state == self.engine.denoise:
+            return False
+
+        def work() -> bool:
+            self.engine.set_denoise(state, restart=True)
+            return self.engine.is_running()
+
+        self._tasks.run(
+            work,
+            on_success=self._after_denoise,
+            on_error=self._error,
+        )
+        return False
+
+    def _after_denoise(self, running: bool) -> None:
+        self._set_running(running)
+        if running:
+            self._restart_meters()
+        self._fetch_streams_now()
 
     def refresh_streams(self) -> None:
         self._schedule_refresh_streams(0)

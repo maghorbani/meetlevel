@@ -23,7 +23,8 @@ python3 -m venv --system-site-packages "$ROOT/.venv"
 "$ROOT/.venv/bin/pip" install -U pip
 "$ROOT/.venv/bin/pip" install -r "$ROOT/requirements.txt"
 
-chmod +x "$ROOT/bin/meetlevel"
+chmod +x "$ROOT/bin/meetlevel" "$ROOT/scripts/fetch-rnnoise.sh"
+"$ROOT/scripts/fetch-rnnoise.sh" || echo "Warning: RNNoise download failed; denoise will be unavailable until you run scripts/fetch-rnnoise.sh"
 
 DESKTOP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 mkdir -p "$DESKTOP_DIR"

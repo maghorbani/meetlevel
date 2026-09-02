@@ -74,6 +74,14 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "Auto-connect meeting/browser apps",
         "fa": "اتصال خودکار اپ‌های میتینگ/مرورگر",
     },
+    "denoise": {
+        "en": "RNNoise before leveling (cuts mic/room noise)",
+        "fa": "حذف نویز RNNoise قبل از یکنواخت‌سازی",
+    },
+    "denoise_missing": {
+        "en": "RNNoise plugin not found — run ./scripts/fetch-rnnoise.sh",
+        "fa": "پلاگین RNNoise پیدا نشد — ./scripts/fetch-rnnoise.sh را اجرا کنید",
+    },
     "active_streams": {
         "en": "Active audio outputs",
         "fa": "خروجی‌های صوتی فعال",

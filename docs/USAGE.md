@@ -44,6 +44,8 @@ Named presets (Soft → Max) snap the window to useful defaults.
 
 Live **Input** and **Output** spectra appear when MeetLevel is on.
 
+Enable **RNNoise before leveling** so fan/mic hiss is removed before quiet speech is boosted. Install the plugin with `./scripts/fetch-rnnoise.sh` if the toggle is disabled.
+
 ### 5. Turn off when done
 
 Click **Turn off** to stop the filter and restore streams to your normal output device.

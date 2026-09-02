@@ -30,6 +30,8 @@ Defined in `config/filter-chain.conf.template` and rendered at runtime with pres
 ```
 [App FL/FR] → meetlevel_sink
                     ↓
+              RNNoise (optional; noise_suppressor_stereo)
+                    ↓
               ampL / ampR  (LADSPA amp_1181)
                     ↓
               SC4 stereo compressor  (sc4_1882)
@@ -38,6 +40,10 @@ Defined in `config/filter-chain.conf.template` and rendered at runtime with pres
                     ↓
               meetlevel_out → hardware sink
 ```
+
+### Why denoise before leveling?
+
+Leveling boosts quiet speech into a target loudness window. Without denoise, quiet **noise** (fan hiss, poor remote mics) is boosted with the voice. RNNoise runs first so the compressor mostly sees speech.
 
 ### Why a preamp?
 

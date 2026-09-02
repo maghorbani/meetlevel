@@ -7,18 +7,19 @@ Level meeting playback loudness on Linux. **MeetLevel** sits between an app's au
 Built for **Ubuntu 24.04+** with **PipeWire**.
 
 ```
-Meeting app  →  MeetLevel (preamp + compressor + limiter)  →  Speakers / headphones
+Meeting app  →  MeetLevel (RNNoise → preamp → compressor → limiter)  →  Speakers / headphones
 ```
 
 ## Features
 
 - Virtual PipeWire sink with AGC-like leveling (preamp + SC4 + lookahead limiter)
+- **RNNoise denoise before leveling** (cuts mic/room noise that would otherwise be amplified)
 - Four presets: Soft, Medium, Strong, Max
 - Auto-route common meeting apps and browsers (Zoom, Teams, Discord, Chrome, Firefox, Brave, …)
 - Manual connect/disconnect per audio stream
 - GTK4 desktop UI (English / Persian)
 - Live input/output spectrum meters
-- Interactive output loudness window (drag edges / shift with ↔)
+- Interactive output loudness window (drag edges / shift)
 
 ## Quick start
 

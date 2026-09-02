@@ -54,6 +54,46 @@ CONFIG_PATH = RUNTIME_DIR / "filter-chain.conf"
 PID_PATH = RUNTIME_DIR / "filter-chain.pid"
 LOG_PATH = RUNTIME_DIR / "filter-chain.log"
 STATE_PATH = RUNTIME_DIR / "state.json"
+DEFAULT_VAD_THRESHOLD = 50.0
+
+RNNOISE_PLUGIN_NAME = "librnnoise_ladspa.so"
+
+
+def find_rnnoise_plugin() -> Path | None:
+    """Locate librnnoise_ladspa.so (user install, package, vendor, system LADSPA)."""
+    candidates = [
+        Path(os.environ["MEETLEVEL_RNNOISE"]) if os.environ.get("MEETLEVEL_RNNOISE") else None,
+        Path.home() / ".local/share/meetlevel/ladspa" / RNNOISE_PLUGIN_NAME,
+        Path("/usr/lib/meetlevel/ladspa") / RNNOISE_PLUGIN_NAME,
+        PROJECT_ROOT / "vendor" / "ladspa" / RNNOISE_PLUGIN_NAME,
+        Path("/usr/lib/ladspa") / RNNOISE_PLUGIN_NAME,
+        Path("/usr/lib64/ladspa") / RNNOISE_PLUGIN_NAME,
+    ]
+    for path in candidates:
+        if path is not None and path.is_file():
+            return path
+    return None
+
+
+def _rnnoise_plugin_name() -> str:
+    """LADSPA library name for PipeWire (not a filesystem path)."""
+    return Path(RNNOISE_PLUGIN_NAME).stem
+
+
+def _ladspa_search_path() -> str | None:
+    """LADSPA_PATH entries needed for the RNNoise plugin and system SWH plugins."""
+    plugin = find_rnnoise_plugin()
+    if plugin is None:
+        return None
+    dirs: list[str] = [str(plugin.parent)]
+    for system_dir in ("/usr/lib/ladspa", "/usr/lib64/ladspa"):
+        if Path(system_dir).is_dir() and system_dir not in dirs:
+            dirs.append(system_dir)
+    existing = os.environ.get("LADSPA_PATH", "")
+    for part in existing.split(":"):
+        if part and part not in dirs:
+            dirs.append(part)
+    return ":".join(dirs)
 
 
 @dataclass
@@ -86,6 +126,9 @@ class AudioEngine:
         if self._preset_key in PRESET_RANGES and "range_floor" not in state:
             floor, ceil = PRESET_RANGES[self._preset_key]
         self._range_floor, self._range_ceil = clamp_range(floor, ceil)
+        # Denoise defaults on when the RNNoise plugin is available.
+        self._denoise = bool(state.get("denoise", True))
+        self._vad_threshold = float(state.get("vad_threshold", DEFAULT_VAD_THRESHOLD))
         self._restore_map: dict[int, str] = {}
         self._adopt_existing_pid()
 
@@ -130,6 +173,8 @@ class AudioEngine:
                     "locale": self._locale,
                     "range_floor": self._range_floor,
                     "range_ceil": self._range_ceil,
+                    "denoise": self._denoise,
+                    "vad_threshold": self._vad_threshold,
                 },
                 indent=2,
             ),
@@ -171,6 +216,30 @@ class AudioEngine:
         self._auto_route = bool(value)
         self._save_state()
 
+    @property
+    def denoise(self) -> bool:
+        return self._denoise
+
+    @property
+    def denoise_available(self) -> bool:
+        return find_rnnoise_plugin() is not None
+
+    @property
+    def vad_threshold(self) -> float:
+        return self._vad_threshold
+
+    def set_denoise(self, enabled: bool, *, restart: bool = True) -> None:
+        self._denoise = bool(enabled)
+        self._save_state()
+        if restart and self.is_running():
+            routed = [s.index for s in self.list_sink_inputs() if s.routed]
+            self.start()
+            for idx in routed:
+                try:
+                    self.route_to_equalizer(idx)
+                except Exception:  # noqa: BLE001
+                    pass
+
     @staticmethod
     def missing_dependencies() -> list[str]:
         missing: list[str] = []
@@ -210,6 +279,28 @@ class AudioEngine:
 
     def _write_config(self, preset: Preset) -> None:
         template = TEMPLATE_PATH.read_text(encoding="utf-8")
+        plugin = find_rnnoise_plugin()
+        use_denoise = self._denoise and plugin is not None
+        if use_denoise:
+            denoise_node = f"""                    {{
+                        type   = ladspa
+                        name   = rnnoise
+                        plugin = "{_rnnoise_plugin_name()}"
+                        label  = noise_suppressor_stereo
+                        control = {{
+                            "VAD Threshold (%)" = {self._vad_threshold}
+                            "VAD Grace Period (ms)" = 200
+                            "Retroactive VAD Grace (ms)" = 0
+                        }}
+                    }}"""
+            denoise_links = """                    { output = "rnnoise:Output (L)" input = "ampL:Input" }
+                    { output = "rnnoise:Output (R)" input = "ampR:Input" }"""
+            graph_inputs = '"rnnoise:Input (L)" "rnnoise:Input (R)"'
+        else:
+            denoise_node = ""
+            denoise_links = ""
+            graph_inputs = '"ampL:Input" "ampR:Input"'
+
         filled = (
             template.replace("{{PREAMP_DB}}", f"{preset.preamp_db}")
             .replace("{{RMS_PEAK}}", f"{preset.rms_peak}")
@@ -220,6 +311,9 @@ class AudioEngine:
             .replace("{{KNEE_DB}}", f"{preset.knee_db}")
             .replace("{{MAKEUP_DB}}", f"{preset.makeup_db}")
             .replace("{{LIMIT_DB}}", f"{preset.limit_db}")
+            .replace("{{DENOISE_NODE}}", denoise_node)
+            .replace("{{DENOISE_LINKS}}", denoise_links)
+            .replace("{{GRAPH_INPUTS}}", graph_inputs)
         )
         CONFIG_PATH.write_text(filled, encoding="utf-8")
 
@@ -253,12 +347,18 @@ class AudioEngine:
         preset = self.output_preset()
         self._write_config(preset)
 
+        env = os.environ.copy()
+        ladspa_path = _ladspa_search_path()
+        if ladspa_path and self._denoise and find_rnnoise_plugin() is not None:
+            env["LADSPA_PATH"] = ladspa_path
+
         log_f = open(LOG_PATH, "w", encoding="utf-8")
         self._proc = subprocess.Popen(
             ["pipewire", "-c", str(CONFIG_PATH)],
             stdout=log_f,
             stderr=subprocess.STDOUT,
             start_new_session=True,
+            env=env,
         )
         PID_PATH.write_text(str(self._proc.pid), encoding="utf-8")
 
