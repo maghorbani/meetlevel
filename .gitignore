@@ -7,6 +7,9 @@ __pycache__/
 dist/
 build/
 
+# Local launcher (created by install.sh)
+bin/
+
 # Downloaded RNNoise LADSPA (fetched by install.sh / packaging)
 vendor/ladspa/*.so
 .mypy_cache/
@@ -42,6 +45,3 @@ analysis/*
 *~
 .DS_Store
 Thumbs.db
-
-dist/
-vendor/ladspa/*.so

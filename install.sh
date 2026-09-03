@@ -23,6 +23,22 @@ python3 -m venv --system-site-packages "$ROOT/.venv"
 "$ROOT/.venv/bin/pip" install -U pip
 "$ROOT/.venv/bin/pip" install -r "$ROOT/requirements.txt"
 
+mkdir -p "$ROOT/bin"
+cat > "$ROOT/bin/meetlevel" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+VENV="$ROOT/.venv"
+
+if [[ ! -x "$VENV/bin/python" ]]; then
+  python3 -m venv --system-site-packages "$VENV"
+  "$VENV/bin/pip" install -r "$ROOT/requirements.txt"
+fi
+
+cd "$ROOT"
+export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
+exec "$VENV/bin/python" -m voice_eq "$@"
+EOF
 chmod +x "$ROOT/bin/meetlevel" "$ROOT/scripts/fetch-rnnoise.sh"
 "$ROOT/scripts/fetch-rnnoise.sh" || echo "Warning: RNNoise download failed; denoise will be unavailable until you run scripts/fetch-rnnoise.sh"
 
